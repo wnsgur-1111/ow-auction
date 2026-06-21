@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OW 포인트 경매 시스템</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+
+<!-- ══════════════════ 로그인 오버레이 ══════════════════ -->
+<div class="login-overlay" id="login-overlay">
+  <div class="lo-logo">
+    <div class="lo-logo-icon">⚡</div>
+    <div class="lo-title">OW AUCTION</div>
+    <div class="lo-sub">OVERWATCH POINT AUCTION SYSTEM</div>
+  </div>
+
+  <div class="lo-card">
+    <!-- STEP 1: 팀 선택 -->
+    <div class="lo-step active" id="step-team">
+      <div class="lo-step-title">🏆 팀 선택</div>
+      <div class="lo-error" id="team-error"></div>
+      <div class="team-grid" id="team-grid">
+        <div style="color:rgba(255,255,255,0.3);font-size:13px;text-align:center;grid-column:1/-1;padding:20px">
+          팀을 불러오는 중...
+        </div>
+      </div>
+      <div class="lo-field">
+        <label class="lo-label">비밀번호</label>
+        <input class="lo-input" type="password" id="team-pw" placeholder="팀 비밀번호 입력" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <button class="lo-btn" onclick="doLogin()">입장하기</button>
+    </div>
+
+    <!-- STEP 2: 프로필 설정 -->
+    <div class="lo-step" id="step-profile">
+      <div class="lo-step-title">🎮 프로필 설정</div>
+      <div class="avatar-upload">
+        <div class="avatar-preview" id="avatar-preview">😎</div>
+        <div>
+          <div style="font-size:13px;color:rgba(255,255,255,0.7);margin-bottom:8px">팀장 프로필 사진</div>
+          <button class="avatar-upload-btn" onclick="document.getElementById('avatar-file').click()">📁 사진 선택</button>
+          <input type="file" id="avatar-file" accept="image/*" style="display:none" onchange="handleAvatar(this)">
+        </div>
+      </div>
+      <div class="lo-field">
+        <label class="lo-label">닉네임 (경매 중 표시)</label>
+        <input class="lo-input" type="text" id="profile-nickname" placeholder="닉네임 입력" maxlength="20">
+      </div>
+      <button class="lo-btn" onclick="saveProfile()">경매장 입장 ⚡</button>
+      <button class="lo-btn secondary" style="margin-top:8px" onclick="skipProfile()">나중에 설정</button>
+    </div>
+  </div>
+
+  <a href="/admin" style="color:rgba(255,255,255,0.3);font-size:12px;text-decoration:none;margin-top:8px" target="_blank">⚙️ 관리자</a>
+</div>
+
+<!-- ══════════════════ 헤더 ══════════════════ -->
+<header>
+  <div class="h-logo">
+    <div class="h-logo-icon">⚡</div>
+    OW AUCTION
+  </div>
+  <span class="h-sep">|</span>
+  <div class="h-phase" id="h-phase">대기 중</div>
+  <div class="live-pill" id="live-pill"><div class="live-dot"></div>LIVE</div>
+
+  <div class="h-right">
+    <div class="h-my-team" id="h-my-team">
+      <div class="h-my-avatar" id="h-my-avatar">?</div>
+      <div class="h-my-name" id="h-my-name">-</div>
+    </div>
+    <div class="h-budget-bar">
+      <div class="h-budget-val" id="h-budget">1000</div>
+      <div class="h-budget-lbl">P 잔여</div>
+    </div>
+    <button class="h-logout" onclick="doLogout()">로그아웃</button>
+  </div>
+</header>
+
+<!-- ══════════════════ 경매장 3단 ══════════════════ -->
+<div class="arena">
+
+  <!-- LEFT: 팀 패널 -->
+  <div class="left-panel" id="left-panel">
+    <!-- JS로 렌더 -->
+  </div>
+
+  <!-- CENTER: 경매 -->
+  <div class="center-panel">
+
+    <!-- 드롭 존 -->
+    <div class="drop-zone" id="drop-zone"
+         ondragover="onDragOver(event)"
+         ondragleave="onDragLeave(event)"
+         ondrop="onDrop(event)">
+      <!-- 대기 -->
+      <div id="dz-empty">
+        <div class="dz-empty-icon">🎯</div>
+        <div class="dz-empty-text">오른쪽 선수를 드래그하여 경매 시작</div>
+        <div class="dz-empty-sub">관리자가 직접 시작할 수도 있습니다</div>
+      </div>
+      <!-- 경매 중 -->
+      <div class="auction-player-card" id="auction-player-card">
+        <div class="ap-avatar" id="ap-avatar">🎮</div>
+        <div class="ap-info">
+          <div class="ap-name" id="ap-name">-</div>
+          <div class="ap-tag" id="ap-tag">-</div>
+          <div class="ap-badges" id="ap-badges"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 입찰 현황판 -->
+    <div class="bid-board">
+      <div class="bb-current">
+        <div class="bb-lbl">현재 최고 입찰가</div>
+        <div class="bb-amount" id="bb-amount">— P</div>
+      </div>
+      <div class="timer-ring" id="timer-ring">
+        <svg viewBox="0 0 68 68" width="68" height="68">
+          <circle class="tr-bg" cx="34" cy="34" r="30"/>
+          <circle class="tr-arc" id="tr-arc" cx="34" cy="34" r="30"/>
+        </svg>
+        <div class="timer-num" id="timer-num">15</div>
+      </div>
+      <div class="bb-team">
+        <div class="bb-team-lbl">최고 입찰 팀</div>
+        <div class="bb-team-name" id="bb-team">—</div>
+      </div>
+    </div>
+
+    <!-- 입찰 입력 -->
+    <div class="bid-input-card">
+      <div class="bic-row">
+        <div class="bic-field">
+          <label class="bic-lbl">입찰 포인트 입력</label>
+          <input class="bic-input" type="number" id="bid-input"
+                 placeholder="0" min="1" step="10" disabled
+                 onkeydown="if(event.key==='Enter')submitBid()">
+          <div class="quick-row">
+            <button class="q-btn" onclick="quickBid(10)" disabled id="qb1">+10</button>
+            <button class="q-btn" onclick="quickBid(50)" disabled id="qb2">+50</button>
+            <button class="q-btn" onclick="quickBid(100)" disabled id="qb3">+100</button>
+            <button class="q-btn" onclick="quickBid(200)" disabled id="qb4">+200</button>
+          </div>
+        </div>
+        <button class="bic-submit" id="bid-submit" onclick="submitBid()" disabled>입찰</button>
+      </div>
+      <div class="my-budget-row">
+        💰 내 잔여 포인트:
+        <span class="my-budget-val" id="my-budget-val">1000 P</span>
+      </div>
+    </div>
+
+    <!-- 입찰 기록 -->
+    <div class="bid-history-card">
+      <div class="bhc-head">📋 입찰 기록</div>
+      <div class="bhc-body" id="bid-history">
+        <div class="h-empty">입찰 기록이 없습니다</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: 선수 목록 -->
+  <div class="right-panel">
+    <div class="rp-head">
+      <div class="rp-title">참가 선수</div>
+      <div class="rp-count" id="rp-count">0명</div>
+    </div>
+    <div class="tier-tabs" id="tier-tabs">
+      <div class="tier-tab active" onclick="filterTier('all', this)">전체</div>
+      <div class="tier-tab" onclick="filterTier('grandmaster', this)">GM</div>
+      <div class="tier-tab" onclick="filterTier('master', this)">마스터</div>
+      <div class="tier-tab" onclick="filterTier('diamond', this)">다이아</div>
+      <div class="tier-tab" onclick="filterTier('platinum', this)">플레티넘</div>
+      <div class="tier-tab" onclick="filterTier('gold', this)">골드</div>
+    </div>
+    <div class="player-list" id="player-list"></div>
+  </div>
+
+</div>
+
+<!-- 낙찰 결과 오버레이 -->
+<div class="result-overlay" id="result-overlay">
+  <div class="result-card">
+    <div class="rc-emoji" id="rc-emoji">🎉</div>
+    <div class="rc-title" id="rc-title">낙찰!</div>
+    <div class="rc-sub" id="rc-sub"></div>
+    <button class="rc-close" onclick="document.getElementById('result-overlay').classList.remove('show')">확인</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="/static/js/main.js"></script>
+</body>
+</html>
