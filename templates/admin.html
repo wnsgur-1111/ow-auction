@@ -67,14 +67,10 @@
         <div class="f-group">
           <div class="f-label">티어</div>
           <select class="f-select" id="p-tier">
-            <option value="top500">TOP 500</option>
-            <option value="grandmaster">그랜드마스터</option>
-            <option value="master">마스터</option>
-            <option value="diamond">다이아몬드</option>
-            <option value="platinum">플래티넘</option>
-            <option value="gold" selected>골드</option>
-            <option value="silver">실버</option>
-            <option value="bronze">브론즈</option>
+            <option value="tier1">1티어</option>
+            <option value="tier2" selected>2티어</option>
+            <option value="tier3">3티어</option>
+            <option value="tier4">4티어</option>
           </select>
         </div>
       </div>
@@ -180,7 +176,7 @@
       <div class="dc-title">🤖 디스코드 봇 연동</div>
       <div class="dc-desc">디스코드에서 아래 명령어로 선수를 빠르게 등록할 수 있습니다.</div>
       <div class="dc-cmd">/register 이름 포지션 티어 배틀태그</div>
-      <div class="dc-cmd" style="margin-bottom:12px">/register 홍길동 dps diamond Player#KR1</div>
+      <div class="dc-cmd" style="margin-bottom:12px">/register 홍길동 dps tier2 Player#KR1</div>
       <div class="dc-field">
         <div class="dc-label">서버 URL (봇에 입력)</div>
         <input class="dc-input" id="dc-url" readonly>

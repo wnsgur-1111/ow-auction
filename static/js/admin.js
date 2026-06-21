@@ -6,9 +6,7 @@ const socket = io();
 
 const ROLE_ICON  = { tank:'🛡️', dps:'⚔️', support:'💚', flex:'🌀' };
 const TIER_LABEL = {
-  top500:'TOP500', grandmaster:'그랜드마스터', master:'마스터',
-  diamond:'다이아', platinum:'플래티넘', gold:'골드',
-  silver:'실버', bronze:'브론즈'
+  tier1:'1티어', tier2:'2티어', tier3:'3티어', tier4:'4티어'
 };
 const COLORS = [
   '#EF4444','#F97316','#EAB308','#22C55E','#14B8A6',

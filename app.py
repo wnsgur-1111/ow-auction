@@ -57,7 +57,7 @@ class Player(db.Model):
     name         = db.Column(db.String(50), nullable=False)
     battletag    = db.Column(db.String(80), nullable=True)
     role         = db.Column(db.String(20), default='flex')
-    tier         = db.Column(db.String(20), default='gold')
+    tier         = db.Column(db.String(20), default='tier1')
     points       = db.Column(db.Integer, default=0)
     team_id      = db.Column(db.Integer, db.ForeignKey('team.id'), nullable=True)
     slot         = db.Column(db.Integer, nullable=True)     # 팀 슬롯 1~4
@@ -246,7 +246,7 @@ def add_player():
     d = request.json
     if not d.get('name'): return jsonify({'error': '이름 필수'}), 400
     p = Player(name=d['name'], battletag=d.get('battletag',''),
-               role=d.get('role','flex'), tier=d.get('tier','gold'))
+               role=d.get('role','flex'), tier=d.get('tier','tier1'))
     db.session.add(p); db.session.commit(); broadcast()
     return jsonify({'success': True, 'id': p.id})
 
@@ -423,7 +423,7 @@ def discord_register():
     if d.get('secret') != DISCORD_SECRET:
         return jsonify({'error': '인증 실패'}), 403
     p = Player(name=d['name'], battletag=d.get('battletag',''),
-               role=d.get('role','flex'), tier=d.get('tier','gold'))
+               role=d.get('role','flex'), tier=d.get('tier','tier1'))
     db.session.add(p); db.session.commit(); broadcast()
     return jsonify({'success': True, 'id': p.id, 'name': p.name})
 

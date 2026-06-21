@@ -8,11 +8,9 @@ const socket = io();
 const ROLE_ICON  = { tank:'🛡️', dps:'⚔️', support:'💚', flex:'🌀' };
 const ROLE_LABEL = { tank:'탱커', dps:'딜러', support:'힐러', flex:'플렉스' };
 const TIER_LABEL = {
-  top500:'TOP500', grandmaster:'그랜드마스터', master:'마스터',
-  diamond:'다이아', platinum:'플래티넘', gold:'골드',
-  silver:'실버', bronze:'브론즈'
+  tier1:'1티어', tier2:'2티어', tier3:'3티어', tier4:'4티어'
 };
-const TIER_ORDER = ['top500','grandmaster','master','diamond','platinum','gold','silver','bronze','flex'];
+const TIER_ORDER = ['tier1','tier2','tier3','tier4'];
 
 // 앱 상태
 let myTeam     = null;   // 로그인한 팀 정보
@@ -276,7 +274,7 @@ function renderPlayers() {
   });
 
   let html = '';
-  const tierOrder = ['top500','grandmaster','master','diamond','platinum','gold','silver','bronze','flex'];
+  const tierOrder = TIER_ORDER;
   tierOrder.forEach(tier => {
     if (!grouped[tier]) return;
     if (currentFilter === 'all') {
