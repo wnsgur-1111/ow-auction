@@ -159,7 +159,7 @@ def add_team():
              password=hp(d['password']),
              budget=int(d.get('budget', 1000)),
              color=d.get('color', '#4A90E2'))
-    db.session.add(t); db.session.commit()
+    db.session.add(t); db.session.commit(); broadcast()
     return jsonify({'success': True, 'id': t.id})
 
 @app.route('/api/teams/<int:tid>', methods=['PUT'])
