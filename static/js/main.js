@@ -21,7 +21,6 @@ let allPlayers = [];
 let auction    = { active: false, player: null, current_bid: 0, current_team: null, timer: 15 };
 let currentFilter = 'all';
 let dragPlayerId  = null;
-let timerInterval = null;
 const MAX_TIMER = 15;
 
 // ── 소켓 이벤트 ──────────────────────────────
@@ -38,7 +37,7 @@ socket.on('state_update', d => {
 socket.on('auction_started', d => {
   auction = d;
   showAuction(d);
-  startTimer(d.timer);
+  updateTimerUI(d.timer);
   document.getElementById('live-pill').classList.add('show');
   document.getElementById('h-phase').textContent = '경매 진행 중';
   enableBid(true);
@@ -48,7 +47,7 @@ socket.on('auction_started', d => {
 socket.on('bid_placed', d => {
   auction = d;
   updateBidBoard(d);
-  resetTimer(d.timer);
+  updateTimerUI(d.timer);
   appendHistory(d.history[0]);
   toast(`💰 ${d.current_team.nickname || d.current_team.name} — ${d.current_bid}P 입찰!`, 'ok');
   updateMyBudget();
@@ -61,7 +60,6 @@ socket.on('timer_tick', d => {
 
 socket.on('auction_ended', d => {
   auction = { ...auction, active: false };
-  stopTimer();
   document.getElementById('live-pill').classList.remove('show');
   document.getElementById('h-phase').textContent = '대기 중';
   enableBid(false);
@@ -387,7 +385,7 @@ function restoreAuction(d) {
   enableBid(true);
   document.getElementById('live-pill').classList.add('show');
   document.getElementById('h-phase').textContent = '경매 진행 중';
-  startTimer(d.timer);
+  updateTimerUI(d.timer);
   if (d.history && d.history.length) {
     document.getElementById('bid-history').innerHTML = '';
     d.history.forEach(h => appendHistory(h));
@@ -442,23 +440,7 @@ function quickBid(add) {
   document.getElementById('bid-input').value = next;
 }
 
-// ── 타이머 ───────────────────────────────────
-function startTimer(t) {
-  stopTimer();
-  auction.timer = t;
-  updateTimerUI(t);
-  timerInterval = setInterval(() => {
-    auction.timer = Math.max(0, auction.timer - 1);
-    updateTimerUI(auction.timer);
-    fetch('/api/auction/timer', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ timer: auction.timer })
-    });
-    if (auction.timer <= 0) stopTimer();
-  }, 1000);
-}
-function resetTimer(t) { startTimer(t); }
-function stopTimer()   { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } }
+// ── 타이머 (서버에서 timer_tick으로 전송, 여기선 표시만) ──
 
 function updateTimerUI(t) {
   const arc = document.getElementById('tr-arc');

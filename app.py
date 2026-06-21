@@ -1,3 +1,8 @@
+import platform
+if platform.system() != 'Windows':
+    import eventlet
+    eventlet.monkey_patch()
+
 from flask import Flask, render_template, request, jsonify, session
 from flask_socketio import SocketIO, emit
 from flask_sqlalchemy import SQLAlchemy
@@ -19,7 +24,6 @@ app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5MB
 
 CORS(app)
 db = SQLAlchemy(app)
-import platform
 _async_mode = 'eventlet' if platform.system() != 'Windows' else 'threading'
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode=_async_mode)
 
@@ -73,14 +77,17 @@ class AuctionLog(db.Model):
 # 현재 경매 상태 (메모리)
 # ══════════════════════════════════════════════
 
+AUCTION_TIMER_SECONDS = 15  # 경매 카운트다운 시간(초)
+
 auction = {
     'active': False,
     'player': None,
     'current_bid': 0,
     'current_team': None,
-    'timer': 15,
+    'timer': AUCTION_TIMER_SECONDS,
     'log_id': None,
-    'history': []
+    'history': [],
+    'timer_token': 0   # 입찰/시작마다 증가시켜 이전 타이머 루프를 무효화
 }
 
 # ══════════════════════════════════════════════
@@ -276,13 +283,15 @@ def start_auction():
         'player': player_dict(p),
         'current_bid': starting,
         'current_team': None,
-        'timer': 15,
-        'history': []
+        'timer': AUCTION_TIMER_SECONDS,
+        'history': [],
+        'timer_token': auction.get('timer_token', 0) + 1
     })
     log = AuctionLog(player_id=p.id, status='active', started_at=datetime.utcnow())
     db.session.add(log); db.session.commit()
     auction['log_id'] = log.id
     socketio.emit('auction_started', auction)
+    socketio.start_background_task(run_auction_timer, auction['timer_token'])
     return jsonify({'success': True})
 
 @app.route('/api/auction/bid', methods=['POST'])
@@ -292,6 +301,8 @@ def place_bid():
     tid = d.get('team_id') or session.get('team_id')
     t = Team.query.get(tid)
     if not t: return jsonify({'error': '팀 없음'}), 404
+    if auction['current_team'] and auction['current_team']['id'] == t.id:
+        return jsonify({'error': '이미 최고 입찰 중인 팀입니다. 다른 팀의 입찰을 기다려주세요'}), 400
 
     amount = int(d['amount'])
     if amount <= auction['current_bid']:
@@ -304,20 +315,20 @@ def place_bid():
     auction['current_team'] = {'id': t.id, 'name': t.name,
                                 'nickname': t.nickname or t.name,
                                 'color': t.color}
-    auction['timer'] = 15
+    auction['timer'] = AUCTION_TIMER_SECONDS
     auction['history'].insert(0, {
         'team': t.nickname or t.name, 'color': t.color,
         'amount': amount, 'time': datetime.now().strftime('%H:%M:%S')
     })
+    auction['timer_token'] = auction.get('timer_token', 0) + 1
     socketio.emit('bid_placed', auction)
+    socketio.start_background_task(run_auction_timer, auction['timer_token'])
     return jsonify({'success': True})
 
-@app.route('/api/auction/end', methods=['POST'])
-def end_auction():
-    if not auction['active']: return jsonify({'error': '진행 중인 경매 없음'}), 400
-    d = request.json
-    sold = d.get('sold', True)
-
+def _finish_auction(sold):
+    """경매를 종료 처리하는 내부 함수 (수동/자동 공통)"""
+    if not auction['active']:
+        return
     p = Player.query.get(auction['player']['id'])
     log = AuctionLog.query.get(auction.get('log_id'))
 
@@ -326,7 +337,6 @@ def end_auction():
         t.spent += auction['current_bid']
         p.team_id = t.id
         p.points  = auction['current_bid']
-        # 빈 슬롯 자동 배정
         used = {pl.slot for pl in t.players if pl.slot}
         for sl in range(1, 5):
             if sl not in used:
@@ -347,15 +357,36 @@ def end_auction():
                     'current_bid': 0, 'history': [], 'log_id': None})
 
     socketio.emit('auction_ended', result)
-    broadcast()
-    return jsonify({'success': True})
+    try:
+        socketio.emit('state_update', {
+            'teams': all_teams(),
+            'players': all_players(),
+            'auction': auction
+        })
+    except Exception as e:
+        print(f"[broadcast 오류] {e}")
 
-@app.route('/api/auction/timer', methods=['POST'])
-def tick_timer():
+def run_auction_timer(my_token):
+    """서버 사이드 카운트다운. 0초가 되면 자동으로 낙찰/유찰 처리."""
+    with app.app_context():
+        while auction['active'] and auction.get('timer_token') == my_token:
+            socketio.sleep(1)
+            if not auction['active'] or auction.get('timer_token') != my_token:
+                return
+            auction['timer'] = max(0, auction['timer'] - 1)
+            socketio.emit('timer_tick', {'timer': auction['timer']})
+            if auction['timer'] <= 0:
+                sold = auction['current_team'] is not None
+                _finish_auction(sold)
+                return
+
+@app.route('/api/auction/end', methods=['POST'])
+def end_auction():
+    if not auction['active']: return jsonify({'error': '진행 중인 경매 없음'}), 400
     d = request.json
-    if auction['active']:
-        auction['timer'] = max(0, int(d.get('timer', 0)))
-        socketio.emit('timer_tick', {'timer': auction['timer']})
+    sold = d.get('sold', True)
+    auction['timer_token'] = auction.get('timer_token', 0) + 1  # 자동 타이머 중지
+    _finish_auction(sold)
     return jsonify({'success': True})
 
 @app.route('/api/auction/reset', methods=['POST'])
@@ -366,7 +397,8 @@ def reset_all():
     AuctionLog.query.delete()
     db.session.commit()
     auction.update({'active': False, 'player': None, 'current_team': None,
-                    'current_bid': 0, 'history': [], 'log_id': None})
+                    'current_bid': 0, 'history': [], 'log_id': None,
+                    'timer_token': auction.get('timer_token', 0) + 1})
     socketio.emit('auction_reset', {})
     broadcast()
     return jsonify({'success': True})
