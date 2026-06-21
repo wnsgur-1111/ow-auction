@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>관리자 — OW 경매 시스템</title>
+<link rel="stylesheet" href="/static/css/admin.css">
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+
+<!-- 관리자 로그인 오버레이 -->
+<div class="admin-login-overlay" id="admin-login">
+  <div class="al-card">
+    <div class="al-title">⚙️ 관리자</div>
+    <div class="al-sub">관리자 비밀번호를 입력하세요</div>
+    <div class="al-error" id="al-error"></div>
+    <div style="margin-bottom:14px">
+      <div class="f-label" style="margin-bottom:7px">비밀번호</div>
+      <input class="f-input" type="password" id="al-pw" placeholder="비밀번호" onkeydown="if(event.key==='Enter')adminLogin()">
+    </div>
+    <button class="btn btn-primary btn-full" onclick="adminLogin()">관리자 입장</button>
+    <a href="/" style="display:block;text-align:center;margin-top:14px;color:var(--muted);font-size:13px;text-decoration:none">← 메인화면으로</a>
+  </div>
+</div>
+
+<!-- 헤더 -->
+<header>
+  <div class="h-logo">
+    <div class="h-logo-icon">⚡</div>
+    OW AUCTION
+  </div>
+  <div class="admin-badge">ADMIN</div>
+  <span id="admin-name-tag" style="font-size:12px;color:var(--text-dim);letter-spacing:0.5px"></span>
+  <a href="/" class="h-back" target="_blank">← 메인화면</a>
+</header>
+
+<div class="admin-layout">
+
+  <!-- 선수 관리 -->
+  <div class="sec">
+    <div class="sec-head">
+      <div class="sec-title">🎮 선수 관리</div>
+      <div class="sec-count" id="player-count">0명</div>
+    </div>
+    <div class="sec-body">
+      <div class="form-grid c3">
+        <div class="f-group">
+          <div class="f-label">이름</div>
+          <input class="f-input" id="p-name" placeholder="홍길동">
+        </div>
+        <div class="f-group">
+          <div class="f-label">배틀태그</div>
+          <input class="f-input" id="p-tag" placeholder="Player#KR1">
+        </div>
+        <div class="f-group">
+          <div class="f-label">포지션</div>
+          <select class="f-select" id="p-role">
+            <option value="tank">🛡️ 탱커</option>
+            <option value="dps">⚔️ 딜러</option>
+            <option value="support">💚 힐러</option>
+            <option value="flex">🌀 플렉스</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid c1" style="margin-bottom:0">
+        <div class="f-group">
+          <div class="f-label">티어</div>
+          <select class="f-select" id="p-tier">
+            <option value="top500">TOP 500</option>
+            <option value="grandmaster">그랜드마스터</option>
+            <option value="master">마스터</option>
+            <option value="diamond">다이아몬드</option>
+            <option value="platinum">플래티넘</option>
+            <option value="gold" selected>골드</option>
+            <option value="silver">실버</option>
+            <option value="bronze">브론즈</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="addPlayer()">+ 선수 등록</button>
+
+      <hr class="divider" style="margin:14px 0">
+
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>이름</th><th>배틀태그</th><th>포지션</th><th>티어</th><th>상태</th><th></th></tr></thead>
+          <tbody id="player-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 팀 관리 -->
+  <div class="sec">
+    <div class="sec-head">
+      <div class="sec-title">🏆 팀 관리</div>
+      <div class="sec-count" id="team-count">0팀</div>
+    </div>
+    <div class="sec-body">
+      <div class="form-grid">
+        <div class="f-group">
+          <div class="f-label">팀 이름</div>
+          <input class="f-input" id="t-name" placeholder="팀 불사조">
+        </div>
+        <div class="f-group">
+          <div class="f-label">팀장 이름</div>
+          <input class="f-input" id="t-manager" placeholder="팀장 닉네임">
+        </div>
+        <div class="f-group">
+          <div class="f-label">예산 (P)</div>
+          <input class="f-input" type="number" id="t-budget" value="1000" min="100" step="100">
+        </div>
+        <div class="f-group">
+          <div class="f-label">비밀번호</div>
+          <input class="f-input" type="password" id="t-pw" placeholder="팀장 로그인 비번">
+        </div>
+      </div>
+      <div class="f-group" style="margin-bottom:12px">
+        <div class="f-label">팀 색상</div>
+        <div class="color-row" id="color-row"></div>
+        <input type="hidden" id="t-color" value="#4A90E2">
+      </div>
+      <button class="btn btn-primary btn-full" onclick="addTeam()">+ 팀 등록</button>
+
+      <hr class="divider" style="margin:14px 0">
+
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>팀</th><th>팀장</th><th>예산</th><th>사용</th><th>선수</th><th></th></tr></thead>
+          <tbody id="team-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 경매 제어 + 디스코드 -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <div class="sec">
+      <div class="sec-head">
+        <div class="sec-title">⚡ 경매 제어</div>
+      </div>
+      <div class="sec-body auction-ctrl">
+
+        <!-- 라이브 상태 -->
+        <div class="live-indicator" id="live-ind">
+          <div class="li-header">
+            <div class="li-dot"></div>
+            <div class="li-label">LIVE · 경매 진행 중</div>
+          </div>
+          <div class="li-player" id="li-player">-</div>
+          <div class="li-bid"    id="li-bid">0P</div>
+          <div class="li-team"   id="li-team">입찰 없음</div>
+          <div class="li-actions">
+            <button class="btn btn-primary" style="flex:1" onclick="endAuction(true)">🔨 낙찰</button>
+            <button class="btn btn-ghost"   style="flex:1" onclick="endAuction(false)">❌ 유찰</button>
+          </div>
+        </div>
+
+        <div class="f-group">
+          <div class="f-label">시작 입찰가 (P)</div>
+          <input class="f-input" type="number" id="start-bid" value="50" min="10" step="10">
+        </div>
+
+        <div style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:4px">
+          경매할 선수 선택
+        </div>
+        <div class="player-queue" id="player-queue"></div>
+
+        <button class="btn btn-primary btn-full" id="start-btn" onclick="startAuction()">▶ 경매 시작</button>
+
+        <hr class="divider">
+        <button class="btn btn-warn btn-full" style="font-size:12px" onclick="resetAll()">🔄 전체 경매 초기화</button>
+      </div>
+    </div>
+
+    <!-- 디스코드 봇 -->
+    <div class="discord-card">
+      <div class="dc-title">🤖 디스코드 봇 연동</div>
+      <div class="dc-desc">디스코드에서 아래 명령어로 선수를 빠르게 등록할 수 있습니다.</div>
+      <div class="dc-cmd">/register 이름 포지션 티어 배틀태그</div>
+      <div class="dc-cmd" style="margin-bottom:12px">/register 홍길동 dps diamond Player#KR1</div>
+      <div class="dc-field">
+        <div class="dc-label">서버 URL (봇에 입력)</div>
+        <input class="dc-input" id="dc-url" readonly>
+      </div>
+      <div class="dc-field">
+        <div class="dc-label">웹훅 시크릿 키</div>
+        <input class="dc-input" value="discord-webhook-secret" readonly>
+      </div>
+      <button class="dc-btn" onclick="copyDiscordUrl()">🔗 URL 복사</button>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>
