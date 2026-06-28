@@ -29,6 +29,9 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode=_async_mode)
 
 ADMIN_PASSWORDS = {
     "admin1234": "총괄 관리자",
+    "didwk1234": "양자",
+    "rjsdn1234": "건우",
+    "thakd1234": "소망",
     # "비번2": "관리자 이름2",   ← 이런 식으로 줄을 추가하면 관리자를 더 둘 수 있어요
     # "비번3": "관리자 이름3",
 }
